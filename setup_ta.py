@@ -2,7 +2,6 @@ import glob
 
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
 
 SERIES = ["GHI_kupang", "T2M_kupang", "RH2M_kupang"]
 TARGET = "GHI_kupang"
@@ -86,25 +85,6 @@ def lag_columns(ghi_lags, R, target=TARGET, exog=EXOG):
     return cols
 
 
-def pinball_loss(y_true, q_pred, taus):
-    y_true = np.asarray(y_true).reshape(-1, 1)
-    q_pred = np.asarray(q_pred)
-    taus = np.asarray(taus).reshape(1, -1)
-    err = y_true - q_pred
-    return float(np.maximum(taus * err, (taus - 1) * err).mean())
-
-
-def picp(y_true, lower, upper):
-    y_true, lower, upper = map(np.asarray, (y_true, lower, upper))
-    return float(((y_true >= lower) & (y_true <= upper)).mean())
-
-
-def pinaw(y_true, lower, upper):
-    y_true, lower, upper = map(np.asarray, (y_true, lower, upper))
-    span = y_true.max() - y_true.min()
-    return float((upper - lower).mean() / span)
-
-
 def interval_score(y_true, lower, upper, alpha):
     y_true, lower, upper = map(np.asarray, (y_true, lower, upper))
     width = upper - lower
@@ -139,36 +119,3 @@ def wis(y_true, q_pred, taus=QUANTILES_MODEL, reduce="mean"):
 
     per_obs = total / (n_intervals + 0.5)
     return per_obs if reduce == "per_obs" else float(per_obs.mean())
-
-
-def quantile_crossing_rate(q_pred):
-    q_pred = np.asarray(q_pred)
-    return float((np.diff(q_pred, axis=1) < 0).any(axis=1).mean())
-
-
-def coverage_table(y_true, q_pred, taus):
-    y_true = np.asarray(y_true).reshape(-1, 1)
-    q_pred = np.asarray(q_pred)
-    empirical = (y_true <= q_pred).mean(axis=0)
-    return pd.DataFrame(
-        {"tau": taus, "nominal": taus, "empirical": empirical,
-         "selisih": empirical - np.asarray(taus)}
-    )
-
-
-def holm(p):
-    p = np.asarray(p, float)
-    order = np.argsort(p)
-    adjusted, running = np.empty_like(p), 0.0
-    for rank, i in enumerate(order):
-        running = max(running, (len(p) - rank) * p[i])
-        adjusted[i] = min(running, 1.0)
-    return adjusted
-
-
-def diebold_mariano(d, h):
-    n = len(d)
-    c = d - d.mean()
-    gamma = [np.sum(c[j:] * c[:n - j]) / n for j in range(h)]
-    stat = d.mean() / np.sqrt((gamma[0] + 2 * sum(gamma[1:])) / n)
-    return stat, 2 * norm.sf(abs(stat))
